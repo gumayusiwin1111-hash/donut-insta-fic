@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Fic Instagram Simulator</title>
+<style>
+:root{--bg:#fff;--fg:#000;--soft:#efefef;--line:#dbdbdb;--page:#f2f2f5;--blue:#4a5df9;color-scheme:light}
+:root[data-t=dark]{--bg:#0b1014;--fg:#f5f5f5;--soft:#25292e;--line:#2b3036;--page:#000;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--fg);font:14px -apple-system,system-ui,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit;background:var(--soft);border:0;border-radius:10px;padding:8px 12px}
+button{cursor:pointer}.i{background:none;padding:4px 6px;font-size:21px}.blue{background:var(--blue);color:#fff}
+#app{display:flex;gap:24px;justify-content:center;padding:16px;align-items:flex-start}
+#phone{width:430px;height:min(932px,calc(100dvh - 32px));border:10px solid #222;border-radius:56px;background:var(--bg);position:relative;overflow:hidden;display:flex;flex-direction:column;padding:48px 0 14px;flex:none}
+#phone:before{content:"";position:absolute;top:10px;left:50%;translate:-50%;width:122px;height:34px;border-radius:20px;background:#000}
+#screen{flex:1;overflow:auto}#nav{display:flex;justify-content:space-around;border-top:1px solid var(--line)}
+#admin,.box{background:var(--bg);border-radius:14px;padding:16px;width:340px;max-width:100%}
+.row{display:flex;gap:8px;align-items:center;padding:8px 12px;flex-wrap:wrap}.grow{flex:1}
+.av{width:36px;height:36px;border-radius:50%;object-fit:cover;background:var(--soft);cursor:pointer}.big{width:84px;height:84px}
+.ring{padding:2px;border:3px solid #e1306c}.cf{border-color:#22c55e}
+.slides{display:flex;overflow-x:auto;scroll-snap-type:x mandatory}.slides img{width:100%;flex:none;aspect-ratio:4/5;object-fit:cover;scroll-snap-align:start}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}.grid img{width:100%;aspect-ratio:1;object-fit:cover}
+.msg{max-width:75%;margin:4px 12px;padding:9px 13px;border-radius:20px;background:var(--soft);width:fit-content;cursor:pointer;white-space:pre-wrap}.msg.me{margin-left:auto;background:var(--blue);color:#fff}.msg img{max-width:100%;border-radius:12px}
+.story{height:100%;background:#000;color:#fff;display:flex;flex-direction:column}.bars{display:flex;gap:3px;padding:6px}.bars i{flex:1;height:2px;background:#666}.bars i.on{background:#fff}
+.stage{flex:1;min-height:0;position:relative}.stage img{width:100%;height:100%;object-fit:contain}.stage p{position:absolute;bottom:8px;width:100%;text-align:center}
+dialog{border:0;border-radius:16px;background:var(--bg);color:var(--fg);width:min(380px,92vw)}dialog label{display:block;margin:8px 0}dialog input:not([type=checkbox]),dialog textarea,dialog select{width:100%}
+#toast{position:fixed;bottom:12px;left:12px;background:#222;color:#fff;padding:10px 14px;border-radius:10px;z-index:9}#toast:empty{display:none}
+.box{margin:8vh auto;display:grid;gap:10px}
+@media(max-width:850px){#app{flex-direction:column;padding:0;gap:0;align-items:stretch}#phone{width:100%;height:100dvh;border:0;border-radius:0;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}#phone:before{display:none}#admin{width:100%}}
+</style></head><body><div id="root">Đang kết nối Firebase…</div><dialog id="dlg"></dialog><div id="toast" role="status"></div>
+<script type="module">
+const V='https://www.gstatic.com/firebasejs/10.12.2/firebase-';
+const [A,U,F,S]=await Promise.all(['app','auth','firestore','storage'].map(n=>import(V+n+'.js'))).catch(e=>{root.textContent='Không tải được Firebase. Kiểm tra mạng rồi tải lại trang.';throw e});
+const app=A.initializeApp({apiKey:"AIzaSyAsMMhvocvaQA2eb2mv5nEa_HD8kd7EciY",authDomain:"inst-fic.firebaseapp.com",projectId:"inst-fic",storageBucket:"inst-fic.firebasestorage.app",messagingSenderId:"869020102615",appId:"1:869020102615:web:019a35e8f19e0ec67e6592",measurementId:"G-0K7XBZ1MPQ"});
+const auth=U.getAuth(app),db=F.getFirestore(app),st=S.getStorage(app),$=s=>document.querySelector(s);
+let uid,fics=[],fid,items=[],pov,view='home',arg,idx=0,unFic,unItems;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt()};`);
+const rich=s=>esc(s).replace(/@([\w.]+)/g,'<a style="color:var(--blue)" data-a="mention" data-id="$1">@$1</a>');
+const toast=t=>{$('#toast').textContent=t;clearTimeout(toast.h);toast.h=setTimeout(()=>$('#toast').textContent='',5000)};
+const run=async p=>{toast(navigator.onLine?'Đang lưu…':'Mất mạng, chưa lưu được lên máy chủ');try{await p;toast('Đã lưu')}catch(e){toast('Lỗi: '+(e.code||e.message))}};
+const col=()=>F.collection(db,'users',uid,'fics',fid,'items'),ref=id=>F.doc(col(),id);
+const add=o=>run(F.addDoc(col(),{t:Date.now(),...o})),upd=(id,o)=>run(F.updateDoc(ref(id),o)),del=id=>run(F.deleteDoc(ref(id)));
+const of=t=>items.filter(x=>x.type===t).sort((a,b)=>a.t-b.t),get=id=>items.find(x=>x.id===id),ch=id=>get(id)||{username:'?'};
+const fol=(a,b)=>get(`f_${a}_${b}`),can=c=>c.id===pov||!c.private||fol(pov,c.id)?.status==='ok';
+const live=c=>of('story').filter(s=>s.by===c&&(s.keep||Date.now()-s.t<864e5)&&(!s.cf||c===pov||ch(c).close?.includes(pov)));
+const ago=t=>{const m=Math.max(0,(Date.now()-t)/6e4|0);return m<60?m+' phút':m<1440?(m/60|0)+' giờ':(m/1440|0)+' ngày'};
+const local=t=>new Date(t-new Date(t).getTimezoneOffset()*6e4).toISOString().slice(0,16);
+const av=(id,cls='')=>`<img class="av ${cls}" alt="" src="${esc(ch(id).avatar)}" data-a="profile" data-id="${id}">`;
+const btn=(a,label,id='',cls='')=>`<button class="${cls}" data-a="${a}" data-id="${id}">${label}</button>`;
+const opts=()=>of('char').map(c=>[c.id,c.username]);
+
+// Hộp nhập liệu dùng chung; ảnh nhận từ máy, URL hoặc Ctrl+V
+function form(title,fields,done){
+ const d=$('#dlg'),pasted=[];
+ d.innerHTML=`<form><h3>${title}</h3>${fields.map(([k,l,type='text',v='',o])=>`<label>${l}${
+  type==='area'?`<textarea name="${k}">${esc(v)}</textarea>`:
+  type==='select'?`<select name="${k}">${o.map(([a,b])=>`<option value="${a}" ${a===v?'selected':''}>${esc(b)}</option>`).join('')}</select>`:
+  type==='image'?`<input type="file" name="${k}F" accept="image/*" multiple><textarea name="${k}" placeholder="Dán URL (mỗi dòng một ảnh) hoặc Ctrl+V ảnh">${esc(v)}</textarea><small></small>`:
+  `<input name="${k}" type="${type}" ${type==='checkbox'?(v?'checked':''):`value="${esc(v)}"`}>`}</label>`).join('')}<div class="row"><button class="blue">Lưu</button><button type="button" data-x>Hủy</button></div></form>`;
+ d.onpaste=e=>{const f=[...e.clipboardData.files];if(f.length){e.preventDefault();pasted.push(...f);d.querySelector('small').textContent=`Đã dán ${pasted.length} ảnh`}};
+ d.querySelector('[data-x]').onclick=()=>d.close();
+ d.querySelector('form').onsubmit=async e=>{e.preventDefault();const el=e.target.elements,o={},go=e.target.querySelector('.blue');go.disabled=true;
+  try{for(const [k,,type] of fields){
+   if(type==='image'){const urls=el[k].value.split('\n').map(s=>s.trim()).filter(Boolean);
+    for(const f of [...el[k+'F'].files,...pasted]){toast('Đang tải ảnh…');const r=S.ref(st,`users/${uid}/fics/${fid}/${crypto.randomUUID()}`);await S.uploadBytes(r,f);urls.push(await S.getDownloadURL(r))}
+    o[k]=urls}
+   else o[k]=type==='checkbox'?el[k].checked:el[k].value}
+   d.close();await done(o)}catch(x){go.disabled=false;toast('Lỗi tải ảnh: '+(x.code||x.message))}};
+ d.showModal();
+}
+const charForm=c=>form(c?'Sửa nhân vật':'Thêm nhân vật',[['username','Username','text',c?.username],['name','Tên hiển thị','text',c?.name],['avatar','Avatar (1 ảnh)','image',c?.avatar],['bio','Bio và link','area',c?.bio],['private','Tài khoản riêng tư','checkbox',c?.private],['followers','Ghi đè số followers (trống = tự tính)','text',c?.followers],['following','Ghi đè số following','text',c?.following],['cfNames','Bạn thân (username, cách nhau dấu phẩy)','text',(c?.close||[]).map(i=>ch(i).username).join(', ')]],
+ ({cfNames,avatar,...o})=>{const names=cfNames.split(',').map(s=>s.trim());Object.assign(o,{avatar:avatar.at(-1)||'',close:of('char').filter(x=>names.includes(x.username)).map(x=>x.id)});return c?upd(c.id,o):add({type:'char',...o})});
+
+function post(p){const c=ch(p.by),likes=p.likes||[],n=p.likeCount||likes.length;
+ return `<div class="row">${av(p.by)}<div class="grow"><b>${esc(c.username)}</b><br><small>${esc(p.music)}</small></div>${btn('editPost','⋯',p.id,'i')}</div><div class="slides">${p.images.map(u=>`<img alt="" src="${esc(u)}">`).join('')}</div>
+ <div class="row">${btn('like',likes.includes(pov)?'❤️':'♡',p.id,'i')}${p.locked?'':btn('comment','💬 '+(p.comments?.length||0),p.id,'i')}${btn('share','➢',p.id,'i')}</div>
+ <div class="row">${n?`<b>${likes.length?esc(ch(likes[0]).username)+(n>1?` và ${n-1} người khác`:''):n+' người'} đã thích</b>`:''}</div><div class="row"><span><b>${esc(c.username)}</b> ${rich(p.text)}</span></div>
+ ${p.locked?'':(p.comments||[]).map(m=>`<div class="row"><span><b>${esc(ch(m.by).username)}</b> ${rich(m.text)}</span></div>`).join('')}<div class="row"><small>${ago(p.t)} trước</small></div>`}
+const views={
+ home(){const who=of('char').filter(c=>c.id===pov||fol(pov,c.id)?.status==='ok');
+  return `<div class="row">${btn('newStory','＋','','i')}<b class="grow" style="font:italic 26px cursive">Instagram</b>${btn('go','♡','activity','i')}${btn('go','➢','inbox','i')}</div>
+  <div class="row" style="flex-wrap:nowrap;overflow:auto">${who.filter(c=>c.id===pov||live(c.id).length).map(c=>{const s=live(c.id);return `<button class="i" data-a="story" data-id="${c.id}"><img class="av big ${s.length?'ring':''} ${s.some(x=>x.cf)?'cf':''}" alt="" src="${esc(c.avatar)}"><br><small>${esc(c.username)}</small></button>`}).join('')}</div>
+  ${of('post').reverse().filter(p=>who.some(c=>c.id===p.by)).map(post).join('')||'<p class="row">Chưa có bài đăng.</p>'}`},
+ profile(){const c=ch(arg),mine=arg===pov,f=fol(pov,arg),ps=of('post').filter(p=>p.by===arg).reverse(),all=of('follow').filter(x=>x.status==='ok');
+  return `<div class="row">${btn('go','‹','home','i')}<b>${esc(c.username)}</b></div><div class="row"><button class="i" data-a="story" data-id="${arg}"><img class="av big ${live(arg).length?'ring':''}" alt="" src="${esc(c.avatar)}"></button>
+  <span class="grow">${ps.length}<br>posts</span><span class="grow">${esc(c.followers||all.filter(x=>x.to===arg).length)}<br>followers</span><span class="grow">${esc(c.following||all.filter(x=>x.from===arg).length)}<br>following</span></div>
+  <div class="row"><span style="white-space:pre-wrap"><b>${esc(c.name)}</b>\n${rich(c.bio)}</span></div>
+  <div class="row">${mine?btn('editChar','Chỉnh sửa trang cá nhân',arg,'grow')+btn('newPost','Đăng bài'):btn('follow',f?(f.status==='ok'?'Following':'Requested'):'Follow',arg,'grow '+(f?'':'blue'))+btn('chat','Message',arg,'grow')}</div>
+  ${mine?of('follow').filter(x=>x.to===pov&&x.status==='req').map(x=>`<div class="row"><span class="grow">${esc(ch(x.from).username)} muốn theo dõi</span>${btn('accept','Chấp nhận',x.id,'blue')}${btn('reject','Xóa',x.id)}</div>`).join(''):''}
+  ${can({...c,id:arg})?`<div class="grid">${ps.map(p=>`<img alt="" src="${esc(p.images[0])}" data-a="open" data-id="${p.id}">`).join('')}</div>`:'<p style="text-align:center">🔒<br><b>This profile is private</b></p>'}`},
+ open(){const p=get(arg);return btn('go','‹','home','i')+(p?post(p):'<p class="row">Nội dung đã bị xóa.</p>')},
+ activity(){const mine=of('post').filter(p=>p.by===pov),n=[...mine.flatMap(p=>[...(p.likes||[]).filter(i=>i!==pov).map(i=>[i,'đã thích bài viết của bạn','open',p.id]),...(p.comments||[]).filter(m=>m.by!==pov).map(m=>[m.by,'đã bình luận: '+m.text,'open',p.id])]),...of('follow').filter(f=>f.to===pov).map(f=>[f.from,f.status==='ok'?'đã theo dõi bạn':'muốn theo dõi bạn','profile',f.status==='ok'?f.from:pov])];
+  return `<div class="row">${btn('go','‹','home','i')}<b>Thông báo</b></div>${n.map(([w,t,a,id])=>`<div class="row">${av(w)}<span class="grow" data-a="${a}" data-id="${id}"><b>${esc(ch(w).username)}</b> ${esc(t)}</span></div>`).join('')||'<p class="row">Chưa có thông báo.</p>'}`},
+ inbox(){return `<div class="row">${btn('go','‹','home','i')}<b>${esc(ch(pov).username)}</b></div>${of('char').filter(c=>c.id!==pov).map(c=>{const m=between(c.id).at(-1);return `<div class="row">${av(c.id)}<button class="i grow" style="text-align:left;font-size:14px" data-a="chat" data-id="${c.id}"><b>${esc(c.username)}</b><br>${m?esc(m.unsent?'Tin nhắn đã thu hồi':m.text||'Tệp đính kèm')+' · '+ago(m.t):'Bắt đầu trò chuyện'}</button></div>`}).join('')}`},
+ chat(){return `<div class="row">${btn('go','‹','inbox','i')}${av(arg)}<b>${esc(ch(arg).username)}</b></div>${between(arg).map(m=>`<div class="msg ${m.from===pov?'me':''}" data-a="msg" data-id="${m.id}">${m.unsent?'<i>Tin nhắn đã được thu hồi</i>':(m.images||[]).map(u=>`<img alt="" src="${esc(u)}">`).join('')+(m.voice?`▶ ıllıılıllı ${m.voice}s`:'')+rich(m.text)+(m.edited?' <small>(Đã sửa)</small>':'')}</div>`).join('')}
+  <div class="row"><input id="say" class="grow" placeholder="Nhắn tin…">${btn('voice','🎤','','i')}${btn('photo','🖼','','i')}${btn('send','Gửi','','blue')}</div>`},
+ story(){const list=live(arg),s=list[idx=Math.min(idx,Math.max(0,list.length-1))];if(!s)return btn('go','‹ Quay lại','home')+'<p class="row">Không còn Story.</p>';
+  return `<div class="story"><div class="bars">${list.map((_,i)=>`<i class="${i<=idx?'on':''}"></i>`).join('')}</div><div class="row">${av(arg)}<b>${esc(ch(arg).username)}</b><span class="grow">${ago(s.t)}</span>${s.cf?'<b style="background:#22c55e;border-radius:12px;padding:2px 9px">★</b>':''}${btn('delStory','🗑',s.id,'i')}${btn('go','✕','home','i')}</div>
+  <div class="stage" data-a="tap"><img alt="" src="${esc(s.images[0])}"><p>${rich(s.text)}</p></div><div class="row"><input id="say" class="grow" placeholder="Send message…">${btn('reply','➢',s.id,'i')}${btn('heart',s.likes?.includes(pov)?'❤️':'♡',s.id,'i')}</div></div>`}
+};
+const between=o=>of('msg').filter(m=>(m.from===pov&&m.to===o)||(m.from===o&&m.to===pov));
+
+function render(){
+ const say=$('#say')?.value,top=$('#screen')?.scrollTop,same=render.k===view+arg+pov;render.k=view+arg+pov;
+ if(!get(pov))pov=of('char')[0]?.id;
+ root.innerHTML=`<div id="app"><main id="phone"><div id="screen">${pov?views[view]():'<p class="row">Tạo Fic rồi thêm nhân vật ở Admin Panel.</p>'}</div><nav id="nav">${btn('go','⌂','home','i')}${btn('newPost','⊞','','i')}${pov?btn('profile','◉',pov,'i'):''}</nav></main>
+ <aside id="admin"><h3>Admin Panel</h3><div class="row">${btn('theme','Sáng / Tối / Hệ thống')}${btn('logout','Đăng xuất')}</div>
+ <div class="row"><select id="fic" aria-label="Fic">${fics.filter(f=>!f.trashed).map(f=>`<option value="${f.id}" ${f.id===fid?'selected':''}>${esc(f.name)}</option>`).join('')}</select>${btn('newFic','＋ Fic')}${btn('renameFic','Đổi tên')}${btn('trashFic','Vào thùng rác')}</div>
+ ${fics.filter(f=>f.trashed).map(f=>`<div class="row"><span class="grow">🗑 ${esc(f.name)}</span>${btn('restore','Khôi phục',f.id)}</div>`).join('')}
+ ${fid?`<h4>Nhân vật (chọn POV)</h4>${of('char').map(c=>`<div class="row">${btn('pov',(c.id===pov?'● ':'')+esc(c.username),c.id,'grow')}${btn('editChar','Sửa',c.id)}</div>`).join('')}${btn('addChar','＋ Nhân vật')}`:''}</aside></div>`;
+ if(same){if($('#say')&&say)$('#say').value=say;$('#screen').scrollTop=top}
+}
+function open(id){fid=id;items=[];pov=null;view='home';unItems?.();unItems=id&&F.onSnapshot(col(),s=>{items=s.docs.map(d=>({id:d.id,...d.data()}));render()},e=>toast('Không đọc được dữ liệu: '+e.code));render()}
+const go=(v,a)=>{view=v;arg=a;idx=0;render()};
+const send=o=>add({type:'msg',from:pov,to:arg,text:'',...o});
+const need=()=>pov||(toast('Hãy tạo nhân vật trước'),false);
+const ficForm=f=>form('Tên Fic',[['name','Tên','text',f?.name]],({name})=>{if(!name.trim())return;const c=F.collection(db,'users',uid,'fics');return run(f?F.updateDoc(F.doc(c,f.id),{name}):F.addDoc(c,{name,trashed:false}))});
+const setFic=(id,o)=>run(F.updateDoc(F.doc(db,'users',uid,'fics',id),o));
+const act={
+ go:v=>go(v),profile:id=>go('profile',id),open:id=>go('open',id),chat:id=>go('chat',id),story:id=>live(id).length?go('story',id):id===pov&&act.newStory(),
+ mention:n=>{const c=of('char').find(c=>c.username===n);c?go('profile',c.id):toast('Không tìm thấy @'+n)},
+ pov:id=>{pov=id;go('home')},addChar:()=>charForm(),editChar:id=>charForm(get(id)),
+ newFic:()=>ficForm(),renameFic:()=>fid&&ficForm(fics.find(f=>f.id===fid)),trashFic:()=>fid&&form('Đưa Fic vào thùng rác?',[],()=>setFic(fid,{trashed:true})),restore:id=>setFic(id,{trashed:false}),
+ newPost:()=>need()&&form('Bài đăng mới',[['images','Ảnh','image'],['text','Caption','area'],['music','Nhạc / địa điểm'],['locked','Khóa bình luận','checkbox']],o=>o.images.length?add({type:'post',by:pov,likes:[],comments:[],...o}):toast('Chưa có ảnh')),
+ newStory:()=>need()&&form('Story mới',[['images','Ảnh','image'],['text','Chữ, @mention, link','area'],['cf','Chỉ bạn thân','checkbox'],['keep','Không hết hạn','checkbox']],o=>o.images.length?add({type:'story',by:pov,likes:[],...o}):toast('Chưa có ảnh')),
+ editPost:id=>{const p=get(id);form('Admin sửa bài (không để lại dấu)',[['text','Caption','area',p.text],['music','Nhạc','text',p.music],['time','Thời gian','datetime-local',local(p.t)],['likeCount','Ghi đè số like (0 = tự tính)','number',p.likeCount||0],['locked','Khóa bình luận','checkbox',p.locked],['remove','Xóa hẳn bài này','checkbox']],({time,remove,likeCount,...o})=>remove?del(id):upd(id,{...o,t:+new Date(time)||p.t,likeCount:+likeCount}))},
+ like:id=>upd(id,{likes:get(id).likes?.includes(pov)?F.arrayRemove(pov):F.arrayUnion(pov)}),heart:id=>act.like(id),
+ comment:id=>form('Bình luận',[['text','Nội dung','area']],({text})=>text.trim()&&upd(id,{comments:F.arrayUnion({by:pov,text,t:Date.now()})})),
+ share:id=>form('Gửi cho',[['to','Nhân vật','select','',opts()]],({to})=>add({type:'msg',from:pov,to,text:'Đã chia sẻ bài viết',images:[get(id).images[0]]})),
+ follow:id=>{const k=`f_${pov}_${id}`;return run(get(k)?F.deleteDoc(ref(k)):F.setDoc(ref(k),{type:'follow',from:pov,to:id,status:ch(id).private?'req':'ok',t:Date.now()}))},
+ accept:id=>upd(id,{status:'ok'}),reject:del,delStory:id=>form('Xóa Story?',[],()=>del(id)),
+ tap:(_,e)=>{const r=e.target.closest('.stage').getBoundingClientRect();idx=Math.max(0,idx+(e.clientX-r.left<r.width/3?-1:1));idx<live(arg).length?render():go('home')},
+ reply:()=>{const v=$('#say').value.trim();if(v&&arg!==pov){$('#say').value='';send({text:'Trả lời Story: '+v})}},
+ send:()=>{const v=$('#say').value.trim();if(v){$('#say').value='';send({text:v})}},
+ voice:()=>form('Ghi âm giả lập',[['voice','Số giây','number',5]],o=>send({voice:+o.voice})),photo:()=>form('Gửi ảnh',[['images','Ảnh','image'],['text','Chú thích']],o=>o.images.length&&send(o)),
+ msg:id=>{const m=get(id);form('Tin nhắn',[['mode','Thao tác','select','admin',[['admin','Admin sửa âm thầm'],['edit','Nhân vật sửa (hiện Đã sửa)'],['unsend','Nhân vật thu hồi'],['del','Admin xóa']]],['text','Nội dung','area',m.text],['from','Người gửi','select',m.from,[m.from,m.to].map(i=>[i,ch(i).username])],['time','Thời gian','datetime-local',local(m.t)]],o=>o.mode==='del'?del(id):o.mode==='unsend'?upd(id,{unsent:true}):o.mode==='edit'?upd(id,{text:o.text,edited:true}):upd(id,{text:o.text,from:o.from,to:o.from===m.from?m.to:m.from,t:+new Date(o.time)||m.t}))},
+ theme:()=>{const n={light:'dark',dark:'system',system:'light'}[theme];setTheme(n);toast('Giao diện: '+n);run(F.setDoc(F.doc(db,'users',uid),{theme:n},{merge:true}))},
+ logout:()=>U.signOut(auth)
+};
+let theme='system';const mq=matchMedia('(prefers-color-scheme:dark)');
+function setTheme(t){theme=t;try{localStorage.setItem('t',t)}catch{}document.documentElement.dataset.t=t==='system'?(mq.matches?'dark':'light'):t}
+mq.onchange=()=>setTheme(theme);try{setTheme(localStorage.getItem('t')||'system')}catch{setTheme('system')}
+root.onclick=e=>{const el=e.target.closest('[data-a]');if(el)act[el.dataset.a](el.dataset.id,e)};
+root.onchange=e=>e.target.id==='fic'&&open(e.target.value);
+function login(){root.innerHTML=`<form class="box"><h2>Fic Instagram</h2><input name="email" type="email" placeholder="Email" required><input name="pw" type="password" placeholder="Mật khẩu (từ 6 ký tự)"><label><input type="checkbox" id="eye"> Hiện mật khẩu</label><button class="blue" value="in">Đăng nhập</button><button value="up">Đăng ký</button><button value="reset">Quên mật khẩu</button></form>`;
+ const f=$('form');$('#eye').onchange=e=>f.pw.type=e.target.checked?'text':'password';
+ f.onsubmit=async e=>{e.preventDefault();const k=e.submitter.value,m=f.email.value,p=f.pw.value;try{if(k==='reset'){await U.sendPasswordResetEmail(auth,m);toast('Đã gửi email đặt lại mật khẩu')}else await (k==='up'?U.createUserWithEmailAndPassword:U.signInWithEmailAndPassword)(auth,m,p)}catch(x){toast('Lỗi: '+x.code)}}}
+U.onAuthStateChanged(auth,async u=>{unFic?.();unItems?.();fid=uid=null;items=[];fics=[];$('#dlg').close();if(!u)return login();uid=u.uid;render();
+ unFic=F.onSnapshot(F.collection(db,'users',uid,'fics'),s=>{fics=s.docs.map(d=>({id:d.id,...d.data()}));const ok=fics.filter(f=>!f.trashed);ok.some(f=>f.id===fid)?render():open(ok[0]?.id)},e=>toast('Chưa đọc được Firestore: '+e.code));
+ try{const d=await F.getDoc(F.doc(db,'users',uid));if(d.data()?.theme)setTheme(d.data().theme)}catch{}});
+</script></body></html>
