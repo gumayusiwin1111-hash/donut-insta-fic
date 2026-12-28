@@ -1,3 +1,125 @@
+
+Gemini
+Cuộc trò chuyện mới
+Thư viện
+Đã lên lịch
+Tuỳ chỉnh
+
+Hiện thêm
+Sổ ghi chú mới
+Sửa Lỗi Instagram
+Đổi màn hình chính
+Đóng gói Skill cho Claude
+So sánh mã nguồn
+Vibe Code Là Gì?
+Đánh giá mã nguồn Zalo Fic
+Yêu cầu Code Zalo
+Trí thông minh của vẹt
+Tạo Wallpaper PC
+Sửa lỗi nộp hộ chiếu
+Hướng dẫn làm hộ chiếu online
+Prompt Tạo Web Học Tiếng Anh
+Phân Tích Brief Lumière
+Phân biệt nhân vật truyện
+Dịch nghĩa tiếng Trung
+Extension dịch video YouTube
+Giải mã chiêm tinh huyền bí
+Nghĩa của Mandatory
+Quy Đổi USD Sang VNĐ
+Thông tin về tác giả donutstore
+Luận Giải Chi Tiết Lá Số Tử Vi
+Character Pose Sheet Creation Request
+Luận Giải Lá Số Tử Vi Trần Thị Hà Uyên
+Xử lý lỗi "Job Storage is off" máy in
+Chuẩn bị cho ngày đầu thực tập Account
+Khắc phục lỗi laptop không bật lại
+Công Dụng Sơn Gel Móng Tay
+Đau bụng, lưng sau quan hệ: Nguyên nhân, xử lý
+Nghệ cho chó mèo: Lợi ích và lưu ý
+Công Dụng Thuốc Theo Đơn Bệnh Viện
+Luận Giải Tương Hợp Bát Tự & Tử Vi
+Chuyển đổi 1m8 sang feet và inches
+Khắc phục lỗi loạn phím laptop
+Bầm mắt lan sang bên kia: Nguyên nhân và xử lý
+Huyết Trắng Bình Thường Và Dấu Hiệu Bất Thường
+Hướng dẫn đổi ngày sinh trên Tinder
+Chặn cuộc gọi đến hiệu quả
+Trễ chuyến bay Bamboo Airways, hoàn vé?
+Hướng dẫn đăng xuất Netflix trên TV
+Trò chuyện với Gemini
+FIX INSTAGRAM
+
+khi được gắn thẻ trong story sẽ thấy 2 phần gồm"Trả lời" và "Thêm vào tin của bạn" >> remove phần trả lời đi chỉ thấy phần thêm vào tin của bạn thôi. Nhưng mà thực tế t muốn trả lời story thì t vẫn trả lời được nha
+Khi gửi ảnh thì ko có viền khung chat màu ở ngoài
+Điều chỉnh thời gian đăng story, tin nhắn, bình luận, đăng bài >> nếu chưa được 1 phút thì để giây, ko để 0 phút nữa
+Dưới đây là 3 phần code cần sửa trong file index.html của bạn. Bạn chỉ cần tìm đúng đoạn cũ và thay bằng đoạn mới tương ứng:
+
+1. Ẩn nút "Trả lời" trên thẻ gắn thẻ Story (chỉ giữ "Thêm vào tin của bạn", nhưng vẫn trả lời được)
+Cách hoạt động: Khi bỏ nút Trả lời đè trên ảnh, bạn vẫn có thể trả lời story đó bằng cách nhấn vào ảnh story để mở full màn hình story rồi nhập tin nhắn ở thanh "Gửi tin nhắn…" phía dưới (chức năng này đã có sẵn trong code của bạn).
+
+Tìm đoạn code trong hàm mcard:
+
+JavaScript
+${me?'':`<button class="add" data-a="reshare" data-id="${x.id}">Thêm vào tin của bạn</button><button class="mre" data-a="mReply" data-id="${x.id}">Trả lời</button>`}
+Thay bằng:
+
+JavaScript
+${me?'':`<button class="add" data-a="reshare" data-id="${x.id}">Thêm vào tin của bạn</button>`}
+2. Bỏ viền/nền khung chat màu khi gửi ảnh (chỉ áp dụng khi tin nhắn không có chữ kèm theo)
+Thêm CSS mới vào cuối thẻ <style>:
+
+CSS
+.msg.img-only{background:none!important;padding:0!important;border-radius:14px}
+Tìm đoạn code trong hàm views.chat():
+
+JavaScript
+<div class="msg ${m.call&&!m.unsent?'has':me?'me':''}" data-a="msg" data-id="${m.id}" style="max-width:290px">${body(m)}</div>
+Thay bằng:
+
+JavaScript
+<div class="msg ${m.call&&!m.unsent?'has':me?'me':''} ${!m.unsent&&m.images?.length&&!m.text&&!m.voice?'img-only':''}" data-a="msg" data-id="${m.id}" style="max-width:290px">${body(m)}</div>
+(Khi tin nhắn chỉ có ảnh mà không có chú thích/chữ thì sẽ không có nền màu và padding; nếu gửi ảnh kèm chữ thì vẫn giữ khung chat bình thường để chữ dễ đọc).
+
+3. Hiển thị giây khi chưa đủ 1 phút (bỏ "0 phút")
+Tìm hàm ago:
+
+JavaScript
+const ago=t=>{const m=Math.max(0,(Date.now()-t)/6e4|0);return m<60?m+' phút':m<1440?(m/60|0)+' giờ':(m/1440|0)+' ngày'};
+Thay bằng:
+
+JavaScript
+const ago=t=>{const s=Math.max(1,(Date.now()-t)/1000|0);return s<60?s+' giây':s<3600?(s/60|0)+' phút':s<86400?(s/3600|0)+' giờ':(s/86400|0)+' ngày'};
+Hàm ago này được dùng chung cho thời gian đăng story, tin nhắn và bài đăng nên sửa ở đây sẽ áp dụng đồng bộ cho tất cả. Nếu muốn hiển thị tối thiểu 0 giây thay vì 1 giây, bạn đổi Math.max(1,... thành Math.max(0,....   
+index.html
+
+(Ngoài ra, phần bình luận hiện tại trong code gốc chưa hiển thị thời gian cạnh tên người bình luận—nếu bạn muốn thêm thời gian cho bình luận luôn thì nhắn mình bổ sung nhé).
+
+m sửa rồi gửi file hoàn chỉnh lại đây
+
+Your HTML file is ready
+
+Biểu tượng HTML
+index-v2
+ HTML 
+Mình đã áp dụng đủ 3 thay đổi vào file index-v2.html:
+
+Thẻ gắn thẻ Story: Đã bỏ nút "Trả lời" đè trên ảnh, chỉ giữ lại "Thêm vào tin của bạn". Bạn vẫn trả lời story bình thường bằng cách bấm vào ảnh story để mở toàn màn hình và nhập tin nhắn ở thanh "Gửi tin nhắn…".
+
+Gửi ảnh trong chat: Đã thêm class .img-only để bỏ nền màu và viền padding khi tin nhắn chỉ có ảnh (không kèm chú thích/chữ).
+
+Thời gian: Đã sửa hàm ago để hiển thị số giây (ví dụ 1 giây, 15 giây…) khi chưa đủ 1 phút thay vì 0 phút cho story, tin nhắn và bài đăng.
+
+Bạn tải về và mở lại trên trình duyệt để kiểm tra nhé. Nếu muốn thêm hiển thị thời gian cạnh từng bình luận luôn thì nhắn mình bổ sung.
+
+
+
+
+
+
+
+Gemini là một AI và có thể mắc sai sót.
+
+Đã xử lý và phân tích bằng mã
 <!doctype html>
 <html lang="vi"><head><meta charset="utf-8">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
@@ -521,3 +643,5 @@ U.onAuthStateChanged(auth,async u=>{unFic?.();unItems?.();fid=uid=null;items=[];
  unFic=F.onSnapshot(F.collection(db,'users',uid,'fics'),s=>{fics=s.docs.map(d=>({id:d.id,...d.data()}));const ok=fics.filter(f=>!f.trashed);ok.some(f=>f.id===fid)?render():open(ok[0]?.id)},e=>toast('Chưa đọc được Firestore: '+e.code));
  try{const d=await F.getDoc(F.doc(db,'users',uid));if(d.data()?.theme)setTheme(d.data().theme)}catch{}});
 </script></body></html>
+index-v2.html
+Đang hiển thị index-v2.html.
